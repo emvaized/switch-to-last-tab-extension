@@ -8,7 +8,6 @@ chrome.action.onClicked.addListener(() => switchToLastTab());
 chrome.commands.onCommand.addListener((command) => {
     if (command === "switch-to-last-tab") switchToLastTab();
 });
-chrome.tabs.onRemoved.addListener(onTabClose);
 chrome.tabs.onActivated.addListener(onTabActivated);
 
 chrome.storage.sync.get(settings, (items) => {
@@ -27,7 +26,6 @@ function switchToLastTab(updateIcon = true){
         
         const previousTab = tabs
             .reduce((latest, current) => current.lastAccessed > latest.lastAccessed ? current : latest);
-
         if (previousTab?.id) {
             const iconChangeAllowed = updateIcon && (settings.changeBadge || settings.changeIcon);
             if (iconChangeAllowed) chrome.tabs.onActivated.removeListener(onTabActivated);
@@ -51,19 +49,19 @@ function onTabActivated(activeInfo) {
         if (window && window.type === "normal") {
             if (settings.changeBadge || settings.changeIcon) setIcon(false);
         }
+        // console.log('onTabActivated: activeInfo: ', activeInfo);
 
-        /// delayed by windows.get to avoid race condition with onTabClose
-        chrome.storage.session.set({ lastKnownActiveTabId: activeInfo.tabId });
-    });
-}
-
-function onTabClose(tabId, removeInfo) {
-    if (removeInfo && removeInfo.isWindowClosing) return;
-
-    /// check if closed tab was the active tab before closing
-    chrome.storage.session.get("lastKnownActiveTabId", (data) => {
-        if (data.lastKnownActiveTabId === tabId && settings.activateOnClose) {
-            switchToLastTab(false);
+        if (activeInfo.previousTabId == undefined){
+            /// tab activated on close
+            if (settings.activateOnClose){
+                chrome.storage.session.get("lastKnownActiveTabId", (data) => {
+                    if (data.lastKnownActiveTabId !== activeInfo.tabId) {
+                        switchToLastTab(false);
+                    }
+                });
+            }
+        } else{
+            chrome.storage.session.set({ lastKnownActiveTabId: activeInfo.previousTabId })
         }
     });
 }
